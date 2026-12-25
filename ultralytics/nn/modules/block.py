@@ -50,6 +50,7 @@ __all__ = (
     "C2fPSA",
     "C3Ghost",
     "C3k2",
+    "C3k2AttnRes",
     "C3x",
     "CBFuse",
     "CBLinear",
@@ -222,7 +223,9 @@ class SPP(nn.Module):
 class SPPF(nn.Module):
     """Spatial Pyramid Pooling - Fast (SPPF) layer for YOLOv5 by Glenn Jocher."""
 
-    def __init__(self, c1: int, c2: int, k: int = 5, n: int = 3, shortcut: bool = False):
+    def __init__(
+        self, c1: int, c2: int, k: int = 5, n: int = 3, shortcut: bool = False, cv1_act: bool = False
+    ):
         """Initialize the SPPF layer with given input/output channels and kernel size.
 
         Args:
@@ -231,13 +234,14 @@ class SPPF(nn.Module):
             k (int): Kernel size.
             n (int): Number of pooling iterations.
             shortcut (bool): Whether to use shortcut connection.
+            cv1_act (bool): Enable the first projection activation used by the original YOLO11 SPPF.
 
         Notes:
             This module is equivalent to SPP(k=(5, 9, 13)).
         """
         super().__init__()
         c_ = c1 // 2  # hidden channels
-        self.cv1 = Conv(c1, c_, 1, 1, act=False)
+        self.cv1 = Conv(c1, c_, 1, 1, act=cv1_act)
         self.cv2 = Conv(c_ * (n + 1), c2, 1, 1)
         self.m = nn.MaxPool2d(kernel_size=k, stride=1, padding=k // 2)
         self.n = n
@@ -1108,6 +1112,33 @@ class AttentionResiduals2d(nn.Module):
         logits = torch.einsum("c,nbchw->nbhw", self.query, k)
         weights = logits.float().softmax(dim=0).to(dtype=v.dtype)
         return (weights.unsqueeze(2) * v).sum(dim=0)
+
+
+class _PretrainedAttentionResiduals2d(nn.Module):
+    """Blend an existing residual result with attention over raw depth updates.
+
+    Zero gain preserves the pretrained computation. The pseudo-query scores
+    RMS-normalized sources, while softmax and value aggregation run in at least
+    FP32. Sources are the initial feature and raw updates, not cumulative states.
+    """
+
+    def __init__(self, channels: int, init_gain: float = 0.0):
+        """Initialize a depth query and a learnable ReZero-style transition gain."""
+        super().__init__()
+        self.query = nn.Parameter(torch.zeros(channels))
+        self.gain = nn.Parameter(torch.tensor(float(init_gain)))
+
+    def forward(self, original: torch.Tensor, sources: list[torch.Tensor]) -> torch.Tensor:
+        """Return original + gain * (attention(sources) - original)."""
+        values = torch.stack(sources, dim=0)
+        statistics = values.float() if values.dtype in {torch.float16, torch.bfloat16} else values
+        keys = statistics * torch.rsqrt(statistics.square().mean(dim=2, keepdim=True) + 1e-6)
+        query = self.query.to(dtype=statistics.dtype).view(1, 1, -1, 1, 1)
+        weights = (keys * query).sum(dim=2).softmax(dim=0)
+        attended = (weights.unsqueeze(2) * statistics).sum(dim=0)
+        baseline = original.to(dtype=statistics.dtype)
+        output = baseline + self.gain.to(dtype=statistics.dtype) * (attended - baseline)
+        return output.to(dtype=original.dtype)
 
 
 class AttentionResiduals(nn.Module):
@@ -2447,6 +2478,87 @@ class C3k(C3):
         c_ = int(c2 * e)  # hidden channels
         # self.m = nn.Sequential(*(RepBottleneck(c_, c_, shortcut, g, k=(k, k), e=1.0) for _ in range(n)))
         self.m = nn.Sequential(*(Bottleneck(c_, c_, shortcut, g, k=(k, k), e=1.0) for _ in range(n)))
+
+
+class C3k2AttnRes(C3k2):
+    """Pretrained-compatible C3k2 with gated local depth Attention Residuals.
+
+    All cv1/cv2/m parameter names and shapes remain those of C3k2. For c3k=False,
+    depth attention runs along the outer Bottleneck chain. For c3k=True it runs
+    within each C3k's Bottleneck chain, preserving both levels of CSP fusion.
+    Only attn_res.* parameters are new; their zero gains preserve the original
+    computation at initialization. This is a CNN adaptation, not Full AttnRes.
+    """
+
+    def __init__(
+        self,
+        c1: int,
+        c2: int,
+        n: int = 1,
+        c3k: bool = False,
+        e: float = 0.5,
+        attn: bool = False,
+        g: int = 1,
+        shortcut: bool = True,
+        init_gain: float = 0.0,
+    ):
+        """Keep the C3k2 constructor contract and add a residual transition gain."""
+        if not isinstance(c3k, bool):
+            raise ValueError("C3k2AttnRes YAML args follow C3k2: [c2, c3k, e]; c3k must be False or True.")
+        if attn:
+            raise ValueError("C3k2AttnRes supports the original YOLO11 attn=False Bottleneck/C3k paths.")
+        super().__init__(c1, c2, n, c3k, e, attn, g, shortcut)
+        self.c3k = bool(c3k)
+
+        def make_mixers(blocks):
+            return nn.ModuleList(
+                _PretrainedAttentionResiduals2d(block.cv2.conv.out_channels, init_gain)
+                if block.add
+                else nn.Identity()
+                for block in blocks
+            )
+
+        self.attn_res = (
+            nn.ModuleList(make_mixers(block.m) for block in self.m) if self.c3k else make_mixers(self.m)
+        )
+
+    @staticmethod
+    def _forward_chain(x, blocks, mixers):
+        """Preserve each residual transform and retain its raw update as a depth source."""
+        sources, outputs = [x], [x]
+        for block, mixer in zip(blocks, mixers):
+            update = block.cv2(block.cv1(x))
+            if block.add:
+                original = x + update
+                sources.append(update)
+                x = mixer(original, sources)
+            else:
+                x = update
+                sources = [x]
+            outputs.append(x)
+        return outputs
+
+    def _forward_parts(self, parts):
+        """Apply depth routing inside residual chains, then keep the stock CSP concatenation."""
+        first, second = parts
+        if not self.c3k:
+            states = self._forward_chain(second, self.m, self.attn_res)
+            return self.cv2(torch.cat([first, *states], dim=1))
+
+        states = [first, second]
+        for block, mixers in zip(self.m, self.attn_res):
+            reference = states[-1]
+            transformed = self._forward_chain(block.cv1(reference), block.m, mixers)[-1]
+            states.append(block.cv3(torch.cat((transformed, block.cv2(reference)), dim=1)))
+        return self.cv2(torch.cat(states, dim=1))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Run the C3k2-compatible path with learnable local depth attention."""
+        return self._forward_parts(self.cv1(x).chunk(2, dim=1))
+
+    def forward_split(self, x: torch.Tensor) -> torch.Tensor:
+        """Keep the split-based execution path consistent with forward."""
+        return self._forward_parts(self.cv1(x).split((self.c, self.c), dim=1))
 
 
 class RepVGGDW(torch.nn.Module):
