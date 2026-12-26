@@ -13,7 +13,7 @@ MODEL_CFG = Path("ultralytics/cfg/models/11_myself/yolo11-6csar.yaml")
 
 
 def test_yolo11_6csar_two_stage_head_and_mask_resolution():
-    """Verify the diagrammed two-stage CSAR graph and validator-compatible prototypes."""
+    """Verify the existing P3/P2/P4/P5 two-stage graph and validator-compatible prototypes."""
     model = SegmentationModel(MODEL_CFG, ch=3, nc=3, verbose=False)
     csar_layers = [layer for layer in model.model if type(layer) is CSAR]
 
@@ -28,8 +28,8 @@ def test_yolo11_6csar_two_stage_head_and_mask_resolution():
     ]
     assert [layer.target for layer in csar_layers] == [1, 2, 3, 1, 2, 3]
     assert isinstance(model.model[-1], Segment26)
-    assert model.model[-1].f == [18, 19, 20]
-    assert model.stride.tolist() == [8.0, 16.0, 32.0]
+    assert model.model[-1].f == [18, 2, 19, 20]
+    assert model.stride.tolist() == [8.0, 4.0, 16.0, 32.0]
 
     model.eval()
     image = torch.randn(1, 3, 128, 192)

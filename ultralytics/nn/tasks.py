@@ -39,6 +39,14 @@ from ultralytics.nn.modules import (
     C3Ghost,
     C3k2,
     C3k2AttnRes,
+    C3k2AttnResShuffle,
+    CSARPretrained,
+    FSNetShufflePretrained,
+    IIMStemPretrained,
+    MSATMultiLabelPretrained,
+    Segment26MultiLabelPretrained,
+    CSARLitePretrained,
+    Segment26LitePretrained,
     C3x,
     CBFuse,
     CBLinear,
@@ -1718,6 +1726,7 @@ def parse_model(d, ch, verbose=True):
             ConvTranspose,
             GhostConv,
             IIMStem,
+            IIMStemPretrained,
             ShadowIIMStem,
             LuminanceResidualStem,
             Bottleneck,
@@ -1734,6 +1743,7 @@ def parse_model(d, ch, verbose=True):
             C2f,
             C3k2,
             C3k2AttnRes,
+            C3k2AttnResShuffle,
             AttentionResiduals,
             SETA,
             FSAttentionResiduals,
@@ -1764,6 +1774,7 @@ def parse_model(d, ch, verbose=True):
             C2f,
             C3k2,
             C3k2AttnRes,
+            C3k2AttnResShuffle,
             AttentionResiduals,
             SETA,
             FSAttentionResiduals,
@@ -1804,7 +1815,7 @@ def parse_model(d, ch, verbose=True):
             if m in repeat_modules:
                 args.insert(2, n)  # number of repeats
                 n = 1
-            if m in {C3k2, C3k2AttnRes}:  # preserve YOLO11 head layout and M/L/X block selection
+            if m in {C3k2, C3k2AttnRes, C3k2AttnResShuffle}:  # preserve YOLO11 head and M/L/X selection
                 legacy = False
                 if scale in "mlx":
                     args[3] = True
@@ -1831,7 +1842,20 @@ def parse_model(d, ch, verbose=True):
         elif m is DamageSemanticAttention:
             c2 = ch[f]  # enhanced feature keeps input channels; Index declares the separate nc logits
             args = [c2, *args]
-        elif m in {CSAR, MultiStateCSAR, MSAT, MSATMultiLabel, CrossScaleAttention, PatchCSAR, SCA, FSNetShuffle}:
+        elif m in {
+            CSAR,
+            CSARPretrained,
+            CSARLitePretrained,
+            MultiStateCSAR,
+            MSAT,
+            MSATMultiLabel,
+            MSATMultiLabelPretrained,
+            CrossScaleAttention,
+            PatchCSAR,
+            SCA,
+            FSNetShuffle,
+            FSNetShufflePretrained,
+        }:
             c2 = args[0]
             if c2 != nc:
                 c2 = make_divisible(min(c2, max_channels) * width, 8)
@@ -1845,6 +1869,8 @@ def parse_model(d, ch, verbose=True):
                 Segment,
                 Segment26,
                 Segment26MultiLabel,
+                Segment26MultiLabelPretrained,
+                Segment26LitePretrained,
                 Segment26MultiLabelShadow,
                 Segment26MultiLabelBoundary,
                 Segment26MultiLabelExtent,
@@ -1862,6 +1888,8 @@ def parse_model(d, ch, verbose=True):
                 YOLOESegment,
                 Segment26,
                 Segment26MultiLabel,
+                Segment26MultiLabelPretrained,
+                Segment26LitePretrained,
                 Segment26MultiLabelShadow,
                 Segment26MultiLabelBoundary,
                 Segment26MultiLabelExtent,
@@ -1874,6 +1902,8 @@ def parse_model(d, ch, verbose=True):
                 Segment,
                 Segment26,
                 Segment26MultiLabel,
+                Segment26MultiLabelPretrained,
+                Segment26LitePretrained,
                 Segment26MultiLabelShadow,
                 Segment26MultiLabelBoundary,
                 Segment26MultiLabelExtent,

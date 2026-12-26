@@ -113,6 +113,15 @@ from .head import (
     v10Detect,
 )
 from .damage_semantic import DamageSemanticAttention
+from .pretrained_dr import (
+    C3k2AttnResShuffle,
+    CSARPretrained,
+    FSNetShufflePretrained,
+    IIMStemPretrained,
+    MSATMultiLabelPretrained,
+    Segment26MultiLabelPretrained,
+)
+from .pretrained_6csar import CSARLitePretrained, Segment26LitePretrained
 from .shadow_dent import Segment26MultiLabelShadow, ShadowIIMStem
 from .dent_boundary import Segment26MultiLabelBoundary
 from .damage_architecture import LuminanceResidualStem, Segment26MultiLabelExtent
@@ -174,6 +183,14 @@ __all__ = (
     "C3Ghost",
     "C3k2",
     "C3k2AttnRes",
+    "C3k2AttnResShuffle",
+    "CSARPretrained",
+    "FSNetShufflePretrained",
+    "IIMStemPretrained",
+    "MSATMultiLabelPretrained",
+    "Segment26MultiLabelPretrained",
+    "CSARLitePretrained",
+    "Segment26LitePretrained",
     "C3x",
     "CBFuse",
     "CBLinear",
