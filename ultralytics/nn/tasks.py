@@ -29,6 +29,7 @@ from ultralytics.nn.modules import (
     AConv,
     ADown,
     AttentionResiduals,
+    GatherAttentionResiduals,
     SETA,
     Bottleneck,
     BottleneckCSP,
@@ -42,6 +43,9 @@ from ultralytics.nn.modules import (
     CBFuse,
     CBLinear,
     CSAR,
+    FlowCSAR,
+    StripFSNetShuffle,
+    WaveletFSNetShuffle,
     MultiStateCSAR,
     MSAT,
     MSATMultiLabel,
@@ -80,6 +84,7 @@ from ultralytics.nn.modules import (
     SCDown,
     Segment,
     Segment26,
+    Segment26Guided,
     Segment26MultiLabel,
     Segment26MultiLabelShadow,
     Segment26MultiLabelBoundary,
@@ -1733,6 +1738,7 @@ def parse_model(d, ch, verbose=True):
             C2f,
             C3k2,
             AttentionResiduals,
+            GatherAttentionResiduals,
             SETA,
             FSAttentionResiduals,
             RepNCSPELAN4,
@@ -1762,6 +1768,7 @@ def parse_model(d, ch, verbose=True):
             C2f,
             C3k2,
             AttentionResiduals,
+            GatherAttentionResiduals,
             SETA,
             FSAttentionResiduals,
             C2fAttn,
@@ -1828,7 +1835,19 @@ def parse_model(d, ch, verbose=True):
         elif m is DamageSemanticAttention:
             c2 = ch[f]  # enhanced feature keeps input channels; Index declares the separate nc logits
             args = [c2, *args]
-        elif m in {CSAR, MultiStateCSAR, MSAT, MSATMultiLabel, CrossScaleAttention, PatchCSAR, SCA, FSNetShuffle}:
+        elif m in {
+            CSAR,
+            FlowCSAR,
+            MultiStateCSAR,
+            MSAT,
+            MSATMultiLabel,
+            CrossScaleAttention,
+            PatchCSAR,
+            SCA,
+            FSNetShuffle,
+            StripFSNetShuffle,
+            WaveletFSNetShuffle,
+        }:
             c2 = args[0]
             if c2 != nc:
                 c2 = make_divisible(min(c2, max_channels) * width, 8)
@@ -1841,6 +1860,7 @@ def parse_model(d, ch, verbose=True):
                 YOLOEDetect,
                 Segment,
                 Segment26,
+                Segment26Guided,
                 Segment26MultiLabel,
                 Segment26MultiLabelShadow,
                 Segment26MultiLabelBoundary,
@@ -1858,6 +1878,7 @@ def parse_model(d, ch, verbose=True):
                 Segment,
                 YOLOESegment,
                 Segment26,
+                Segment26Guided,
                 Segment26MultiLabel,
                 Segment26MultiLabelShadow,
                 Segment26MultiLabelBoundary,
@@ -1870,6 +1891,7 @@ def parse_model(d, ch, verbose=True):
                 YOLOEDetect,
                 Segment,
                 Segment26,
+                Segment26Guided,
                 Segment26MultiLabel,
                 Segment26MultiLabelShadow,
                 Segment26MultiLabelBoundary,

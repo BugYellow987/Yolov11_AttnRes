@@ -1,0 +1,21 @@
+{
+  "settings_version": "0.0.6",
+  "datasets_dir": "C:\\Users\\USER\\Documents\\old_version_iim\\datasets",
+  "weights_dir": "C:\\Users\\USER\\Documents\\old_version_iim\\Yolov11_AttnRes\\weights",
+  "runs_dir": "C:\\Users\\USER\\Documents\\old_version_iim\\Yolov11_AttnRes\\runs",
+  "uuid": "24d186ad39c7b15beba4a6974ebd68640ef00dde56657ee4737169c5c7d87d77",
+  "sync": true,
+  "api_key": "",
+  "openai_api_key": "",
+  "clearml": true,
+  "comet": true,
+  "dvc": true,
+  "hub": true,
+  "mlflow": true,
+  "neptune": true,
+  "raytune": true,
+  "tensorboard": false,
+  "wandb": false,
+  "vscode_msg": true,
+  "openvino_msg": true
+}

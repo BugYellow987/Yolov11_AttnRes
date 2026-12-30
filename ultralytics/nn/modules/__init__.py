@@ -112,6 +112,7 @@ from .head import (
     v10Detect,
 )
 from .damage_semantic import DamageSemanticAttention
+from .b1_variants import FlowCSAR, GatherAttentionResiduals, Segment26Guided, StripFSNetShuffle, WaveletFSNetShuffle
 from .shadow_dent import Segment26MultiLabelShadow, ShadowIIMStem
 from .dent_boundary import Segment26MultiLabelBoundary
 from .damage_architecture import LuminanceResidualStem, Segment26MultiLabelExtent
@@ -153,6 +154,11 @@ __all__ = (
     "AttentionResiduals",
     "SETA",
     "CSAR",
+    "FlowCSAR",
+    "GatherAttentionResiduals",
+    "Segment26Guided",
+    "StripFSNetShuffle",
+    "WaveletFSNetShuffle",
     "MultiStateCSAR",
     "MSAT",
     "MSATMultiLabel",
