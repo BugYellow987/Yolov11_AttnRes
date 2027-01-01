@@ -1,0 +1,23 @@
+# GSD-DETR reconstruction. Load with ultralytics.models.gsd_detr.GSDDETR.
+nc: 6  # overridden by the dataset when building the training model
+backbone_weights: E:/Yolo_attn/Yolov11_AttnRes/weights/resnet50-0676ba61.pth  # optional local torchvision ResNet-50 state_dict (.pth)
+checkpoint_encoder: true  # save activation memory for full attention over 8400 tokens at 640
+architecture:
+  dim: 256
+  heads: 8
+  ffn: 2432  # reconstruction choice calibrated against Table III, not specified by the authors
+  token_stride: 1  # retain all F3/F4/F5 tokens for Eqs. (1)-(2)
+  geometry_layout: figure3  # d/2 per cue before the d -> 2d -> d MLP
+  encoders: 6
+  decoders: 6
+  queries: 100
+  cutoff: 0.125  # cycles per feature-map pixel
+  mg_sae: true  # false disables gating and saliency distillation together
+  frequency: true  # FFT branch of FGA-Dual
+  geometry: true  # Sobel branch of FGA-Dual
+loss:
+  weighting: dmp  # none = plain CE, mal = fixed IoU exponent, dmp = adaptive exponent
+  gamma0: 0.5
+  alpha: 1.0
+  beta: 1.0
+  saliency_weight: 0.1

@@ -373,6 +373,21 @@ class BaseTrainer:
         self.scheduler.last_epoch = self.start_epoch - 1  # do not move
         self.run_callbacks("on_pretrain_routine_end")
 
+    def _train_batch(self, batch):
+        """Run one forward/backward pass and return the batch, loss and logging components."""
+        with autocast(self.amp):
+            batch = self.preprocess_batch(batch)
+            if self.args.compile:
+                preds = self.model(batch["img"])
+                loss, items = unwrap_model(self.model).loss(batch, preds)
+            else:
+                loss, items = self.model(batch)
+            loss = loss.sum()
+            if RANK != -1:
+                loss *= self.world_size
+        self.scaler.scale(loss).backward()
+        return batch, loss, items
+
     def _do_train(self):
         """Perform the full training loop including setup, epoch iteration, validation, and final evaluation."""
         if self.world_size > 1:
@@ -440,23 +455,10 @@ class BaseTrainer:
 
                 # Forward
                 try:
-                    with autocast(self.amp):
-                        batch = self.preprocess_batch(batch)
-                        if self.args.compile:
-                            # Decouple inference and loss calculations for improved compile performance
-                            preds = self.model(batch["img"])
-                            loss, self.loss_items = unwrap_model(self.model).loss(batch, preds)
-                        else:
-                            loss, self.loss_items = self.model(batch)
-                        self.loss = loss.sum()
-                        if RANK != -1:
-                            self.loss *= self.world_size
-                        self.tloss = (
-                            self.loss_items if self.tloss is None else (self.tloss * i + self.loss_items) / (i + 1)
-                        )
-
-                    # Backward
-                    self.scaler.scale(self.loss).backward()
+                    batch, self.loss, self.loss_items = self._train_batch(batch)
+                    self.tloss = (
+                        self.loss_items if self.tloss is None else (self.tloss * i + self.loss_items) / (i + 1)
+                    )
                 except RuntimeError as e:
                     is_oom = isinstance(e, torch.cuda.OutOfMemoryError)
                     if not is_oom and not any(
@@ -472,7 +474,7 @@ class BaseTrainer:
                         f"{'CUDA out of memory' if is_oom else 'CUDA backend memory error'} with batch={old_batch}. "
                         f"Reducing to batch={self.batch_size} and retrying ({self._oom_retries}/3)."
                     )
-                    batch = loss = preds = None
+                    batch = None
                     self.loss = self.loss_items = self.tloss = None
                     self._clear_memory()
                     self._build_train_pipeline()  # rebuild dataloaders, optimizer, scheduler

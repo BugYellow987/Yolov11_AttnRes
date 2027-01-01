@@ -45,6 +45,36 @@
 
 觀察局部凹陷（D）與大範圍變形（X）是否較少混淆，以及同張影像有多處損傷時，遮罩會不會錯誤連成一片。
 
+## test08　完整保留 YOLO11-seg 預訓練權重
+
+[test08](test08.yaml) 不以 B1 為基準，而是以官方 [yolo11-seg](../11/yolo11-seg.yaml) 為底，層號與來源順序都不變。三種模組改成旁路，不取代原版層：
+
+`輸出 = 原版輸出 + gamma × 旁路`，`gamma` 逐通道學習，初始為 0。
+
+| 層 | 模組 | 旁路 |
+| --- | --- | --- |
+| 6、8 | C3k2AttnRes | AttentionResiduals |
+| 12、15、18、21 | ConcatFSNetShuffle | FSNetShuffle |
+| 16、19、22 | C3k2CSAR | CSAR（P3、P4、P5 來源） |
+| 9 | SPPF11 | 無；補回 YOLO11 在 `cv1` 使用的 SiLU |
+| 23 | SegmentTransfer | 無；分類分支維持 COCO 的寬度，只有最後一層隨類別數改變 |
+
+8 類、依 `state_dict` 計算的載入比例（含 BatchNorm 緩衝）：
+
+| 尺度 | 模型中來自預訓練 | 預訓練權重被使用 |
+| --- | ---: | ---: |
+| n | 82.5% | 99.33% |
+| s | 80.9% | 99.69% |
+| m | 82.5% | 99.73% |
+| l | 84.6% | 99.78% |
+| x | 84.6% | 99.85% |
+
+n 以 `yolo11n-seg.pt` 實測；其餘尺度以同形狀的官方架構計算。80 類時，載入後的輸出與 `yolo11n-seg.pt` 完全相同。
+
+本專案的 `SPPF` 採 YOLO26 寫法，`cv1` 沒有 SiLU。直接用 `yolo11-seg.yaml` 或 `yolo11n-seg.pt` 重新訓練時，權重雖會載入，輸出卻與官方權重不同。與 test08 比較的原版基準也應使用 `SPPF11`。
+
+模組實作：[pretrained_bypass.py](../../../nn/modules/pretrained_bypass.py)。測試：[test_pretrained_bypass.py](../../../../tests/test_pretrained_bypass.py)。已在 CPU 完成短訓練、重新載入、推論與 TorchScript 匯出；尚未驗證 GPU、AMP 與正式訓練的準確率。
+
 ## 整合與檢查範圍
 
 五版皆保留第 18 層的來源 `[15, 2, 16, 17]`，依序為 P3、P2、P4、P5。新機制依論文概念改寫為 PyTorch 模組，細節與原論文各有差異。若移到另一台主機，需一併同步 [模組實作](../../../nn/modules/b1_variants.py)、[模組匯出](../../../nn/modules/__init__.py) 與 [模型解析器](../../../nn/tasks.py)。

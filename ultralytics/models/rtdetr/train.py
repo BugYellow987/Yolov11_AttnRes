@@ -41,6 +41,8 @@ class RTDETRTrainer(DetectionTrainer):
         - AMP training can lead to NaN outputs and may produce errors during bipartite graph matching.
     """
 
+    dataset_class = RTDETRDataset
+
     def get_model(self, cfg: dict | None = None, weights: str | None = None, verbose: bool = True):
         """Initialize and return an RT-DETR model for object detection tasks.
 
@@ -68,7 +70,7 @@ class RTDETRTrainer(DetectionTrainer):
         Returns:
             (RTDETRDataset): Dataset object for the specific mode.
         """
-        return RTDETRDataset(
+        return self.dataset_class(
             img_path=img_path,
             imgsz=self.args.imgsz,
             batch_size=batch,
